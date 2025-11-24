@@ -13,15 +13,15 @@
   "valid_freq":1,
 
   "num_epochs": 500,
-  "num_gpus": 1,
-  "availiable_gpus": "0",
+  "num_gpus": 2,
+  "availiable_gpus": "0,1",
   "num_train_examples_per_epoch":3840,
   "num_val_examples_per_epoch":500,
 
   "excel_path":"./pasi.xlsx",
-  "train_txt_file":"/workspace/PSENet_keras-master_copy/pasi_data_wz/0_train.txt",
-  "val_txt_file": "/workspace/PSENet_keras-master_copy/pasi_data_wz/0_val.txt",
-  "data_root": "/workspace/PSENet_keras-master_copy/pasi_data_wz/img",
+  "train_txt_file":"/root/autodl-tmp/pasi_data_wz/0_train.txt",
+  "val_txt_file": "/root/autodl-tmp/pasi_data_wz/0_val.txt",
+  "data_root": "/root/autodl-tmp/pasi_data_wz/img",
   "log_device_placement": true,
 
   "history_file":"./experiments/history.txt",
@@ -29,13 +29,13 @@
   "checkpoint_dir": "./experiments/checkpoints",
   "predict_dir":"./experiments/results",
 
-  "batch_size": 4,
-  "accu_num": 16,
+  "batch_size": 32,
+  "accu_num": 32,
 
   "gpu_memory_fraction": 0.96,
 
-  "img_height": 800,
-  "img_width": 1024,
+  "img_height": 200,
+  "img_width": 256,
   "num_channel":3,
 
   "load_model": false

@@ -38,7 +38,7 @@ def upsampleing(pair):
 
 def PSENet(myModelConfig):
     # define single network
-    with tf.device('/cpu:0'):
+    with tf.device('/gpu:0'):
 
         image_input = Input(shape=(myModelConfig.img_height, myModelConfig.img_width, 3), name="single_input")
 
@@ -53,7 +53,7 @@ def PSENet(myModelConfig):
         
             resnet_weights_path = getattr(
                 myModelConfig, "resnet_weights_path",
-                "/workspace/repo/PSENet_keras/resnet50_weights_tf_dim_ordering_tf_kernels_notop.h5"
+                "/root/autodl-tmp/resnet50_weights_tf_dim_ordering_tf_kernels_notop.h5"
             )
             
             import os

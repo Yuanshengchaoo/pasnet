@@ -11,6 +11,19 @@ except Exception:
 
 from global_var import myModelConfig
 
+IMG_W = getattr(myModelConfig, "img_width", 256)
+IMG_H = getattr(myModelConfig, "img_height", 200)
+
+# 和网络保持一致的步长
+STRIDE_LIST = [8, 16, 32, 64, 128]
+RF_LIST = [117, 325, 549, 741, 1125]
+
+# 根据当前分辨率动态计算各个特征层的尺寸（向上取整）
+MAP_SIZES = [
+    ((IMG_H + s - 1) // s, (IMG_W + s - 1) // s)   # (H, W)
+    for s in STRIDE_LIST
+]
+
 
 class pasi_data(object):
 
@@ -29,6 +42,8 @@ class pasi_data(object):
         except Exception as e:
             print("[pasi_data] build_patient_dict failed, fallback 到 flat-list 模式:", e)
             self.patient_dict = None
+        
+
 
     # ----------------- 基础工具函数 -----------------
 
@@ -76,28 +91,46 @@ class pasi_data(object):
 
         return label_map
 
-    def get_disease_map_label(self, gt_box):
-        # disease_map_size, RF_size, stride, gt_box, thr
-        disease_map_size = [[100, 128], [50, 64], [25, 32], [13, 16], [7, 8]]
-        RF_list = [117, 325, 549, 741, 1125]
-        stride_list = [8, 16, 32, 64, 128]
+    # def get_disease_map_label(self, gt_box):
+    #     # disease_map_size, RF_size, stride, gt_box, thr
+    #     disease_map_size = [[100, 128], [50, 64], [25, 32], [13, 16], [7, 8]]
+    #     RF_list = [117, 325, 549, 741, 1125]
+    #     stride_list = [8, 16, 32, 64, 128]
 
+    #     map_label_list = []
+    #     for index in range(5):
+    #         map_label = self.single_disease_map_label(
+    #             disease_map_size[index],
+    #             RF_list[index],
+    #             stride_list[index],
+    #             gt_box,
+    #             0.3
+    #         )
+    #         map_label = np.reshape(
+    #             map_label,
+    #             [disease_map_size[index][0], disease_map_size[index][1], 1]
+    #         )
+    #         map_label_list.append(map_label)
+
+    #     return map_label_list
+
+
+    def get_disease_map_label(self, gt_box):
         map_label_list = []
-        for index in range(5):
+        for (h, w), rf, stride in zip(MAP_SIZES, RF_LIST, STRIDE_LIST):
+            disease_map_size = [h, w]
             map_label = self.single_disease_map_label(
-                disease_map_size[index],
-                RF_list[index],
-                stride_list[index],
+                disease_map_size,
+                rf,
+                stride,
                 gt_box,
                 0.3
             )
-            map_label = np.reshape(
-                map_label,
-                [disease_map_size[index][0], disease_map_size[index][1], 1]
-            )
+            map_label = np.reshape(map_label, [h, w, 1])
             map_label_list.append(map_label)
 
         return map_label_list
+
 
     # ----------------- 图像预处理 -----------------
 
@@ -126,22 +159,28 @@ class pasi_data(object):
                 gt_box[i][2] /= w
                 gt_box[i][3] /= h
 
-        img = img.resize((1024, 800))
+        img = img.resize((IMG_W, IMG_H))
         img = np.array(img)
         img = img / 255.0
 
         # 将坐标转化为 resize 过后的左上右下坐标
         for i in range(len(gt_box)):
-            gt_box[i][0] *= 1024
-            gt_box[i][1] *= 800
-            gt_box[i][2] *= 1024
-            gt_box[i][3] *= 800
+            # gt_box[i][0] *= 1024
+            # gt_box[i][1] *= 800
+            # gt_box[i][2] *= 1024
+            # gt_box[i][3] *= 800
+            gt_box[i][0] *= IMG_W
+            gt_box[i][1] *= IMG_H
+            gt_box[i][2] *= IMG_W
+            gt_box[i][3] *= IMG_H
 
             left_top_x = max(int(gt_box[i][0] - gt_box[i][2] / 2), 0)
             left_top_y = max(int(gt_box[i][1] - gt_box[i][3] / 2), 0)
 
-            right_down_x = min(int(gt_box[i][0] + gt_box[i][2] / 2), 1024)
-            right_down_y = min(int(gt_box[i][1] + gt_box[i][3] / 2), 800)
+            # right_down_x = min(int(gt_box[i][0] + gt_box[i][2] / 2), 1024)
+            # right_down_y = min(int(gt_box[i][1] + gt_box[i][3] / 2), 800)
+            right_down_x = min(int(gt_box[i][0] + gt_box[i][2] / 2), IMG_W)
+            right_down_y = min(int(gt_box[i][1] + gt_box[i][3] / 2), IMG_H)
 
             gt_box[i] = [left_top_x, left_top_y, right_down_x, right_down_y]
             assert right_down_x > left_top_x and right_down_y > left_top_y, gt_box[i]
@@ -215,7 +254,7 @@ class pasi_data(object):
                 gt_box[i][2] /= crop_w
                 gt_box[i][3] /= crop_h
 
-        img = img.resize((1024, 800))
+        img = img.resize((IMG_W, IMG_H))
 
         if np.random.uniform(0, 1) > 0.5:
             img = img.transpose(Image.FLIP_LEFT_RIGHT)
@@ -242,16 +281,21 @@ class pasi_data(object):
 
         # 将坐标转化为 resize 过后的左上右下坐标
         for i in range(len(gt_box)):
-            gt_box[i][0] *= 1024
-            gt_box[i][1] *= 800
-            gt_box[i][2] *= 1024
-            gt_box[i][3] *= 800
+            # gt_box[i][0] *= 1024
+            # gt_box[i][1] *= 800
+            # gt_box[i][2] *= 1024
+            # gt_box[i][3] *= 800
+
+            gt_box[i][0] *= IMG_W
+            gt_box[i][1] *= IMG_H
+            gt_box[i][2] *= IMG_W
+            gt_box[i][3] *= IMG_H
 
             left_top_x = max(int(gt_box[i][0] - gt_box[i][2] / 2), 0)
             left_top_y = max(int(gt_box[i][1] - gt_box[i][3] / 2), 0)
 
-            right_down_x = min(int(gt_box[i][0] + gt_box[i][2] / 2), 1024)
-            right_down_y = min(int(gt_box[i][1] + gt_box[i][3] / 2), 800)
+            right_down_x = min(int(gt_box[i][0] + gt_box[i][2] / 2), IMG_W)
+            right_down_y = min(int(gt_box[i][1] + gt_box[i][3] / 2), IMG_H)
 
             gt_box[i] = [left_top_x, left_top_y, right_down_x, right_down_y]
             assert right_down_x > left_top_x and right_down_y > left_top_y, gt_box[i]
@@ -427,17 +471,35 @@ class pasi_data(object):
                     batch_scoreB.append(s2)
                     batch_scoreSiam.append(siam)
 
+                    # if len(z3) < len(batch_img_a):
+                    #     z3.append(np.zeros((100, 128, 1), dtype=float))
+                    #     z4.append(np.zeros((50, 64, 1), dtype=float))
+                    #     z5.append(np.zeros((25, 32, 1), dtype=float))
+                    #     z6.append(np.zeros((13, 16, 1), dtype=float))
+                    #     z7.append(np.zeros((7, 8, 1), dtype=float))
+                    #     z3b.append(np.zeros((100, 128, 1), dtype=float))
+                    #     z4b.append(np.zeros((50, 64, 1), dtype=float))
+                    #     z5b.append(np.zeros((25, 32, 1), dtype=float))
+                    #     z6b.append(np.zeros((13, 16, 1), dtype=float))
+                    #     z7b.append(np.zeros((7, 8, 1), dtype=float))
+
+
+
                     if len(z3) < len(batch_img_a):
-                        z3.append(np.zeros((100, 128, 1), dtype=float))
-                        z4.append(np.zeros((50, 64, 1), dtype=float))
-                        z5.append(np.zeros((25, 32, 1), dtype=float))
-                        z6.append(np.zeros((13, 16, 1), dtype=float))
-                        z7.append(np.zeros((7, 8, 1), dtype=float))
-                        z3b.append(np.zeros((100, 128, 1), dtype=float))
-                        z4b.append(np.zeros((50, 64, 1), dtype=float))
-                        z5b.append(np.zeros((25, 32, 1), dtype=float))
-                        z6b.append(np.zeros((13, 16, 1), dtype=float))
-                        z7b.append(np.zeros((7, 8, 1), dtype=float))
+                        (h3, w3), (h4, w4), (h5, w5), (h6, w6), (h7, w7) = MAP_SIZES
+
+                        z3.append(np.zeros((h3, w3, 1), dtype=float))
+                        z4.append(np.zeros((h4, w4, 1), dtype=float))
+                        z5.append(np.zeros((h5, w5, 1), dtype=float))
+                        z6.append(np.zeros((h6, w6, 1), dtype=float))
+                        z7.append(np.zeros((h7, w7, 1), dtype=float))
+
+                        z3b.append(np.zeros((h3, w3, 1), dtype=float))
+                        z4b.append(np.zeros((h4, w4, 1), dtype=float))
+                        z5b.append(np.zeros((h5, w5, 1), dtype=float))
+                        z6b.append(np.zeros((h6, w6, 1), dtype=float))
+                        z7b.append(np.zeros((h7, w7, 1), dtype=float))
+
 
                     if len(batch_img_a) == batch_size:
                         produced = True
@@ -798,17 +860,34 @@ class pasi_data(object):
                     batch_scoreB.append(s2)
                     batch_scoreSiam.append(siam)
 
+                    # if len(z3) < len(batch_img_a):
+                    #     z3.append(np.zeros((100, 128, 1), dtype=float))
+                    #     z4.append(np.zeros((50, 64, 1), dtype=float))
+                    #     z5.append(np.zeros((25, 32, 1), dtype=float))
+                    #     z6.append(np.zeros((13, 16, 1), dtype=float))
+                    #     z7.append(np.zeros((7, 8, 1), dtype=float))
+                    #     z3b.append(np.zeros((100, 128, 1), dtype=float))
+                    #     z4b.append(np.zeros((50, 64, 1), dtype=float))
+                    #     z5b.append(np.zeros((25, 32, 1), dtype=float))
+                    #     z6b.append(np.zeros((13, 16, 1), dtype=float))
+                    #     z7b.append(np.zeros((7, 8, 1), dtype=float))
+
+
                     if len(z3) < len(batch_img_a):
-                        z3.append(np.zeros((100, 128, 1), dtype=float))
-                        z4.append(np.zeros((50, 64, 1), dtype=float))
-                        z5.append(np.zeros((25, 32, 1), dtype=float))
-                        z6.append(np.zeros((13, 16, 1), dtype=float))
-                        z7.append(np.zeros((7, 8, 1), dtype=float))
-                        z3b.append(np.zeros((100, 128, 1), dtype=float))
-                        z4b.append(np.zeros((50, 64, 1), dtype=float))
-                        z5b.append(np.zeros((25, 32, 1), dtype=float))
-                        z6b.append(np.zeros((13, 16, 1), dtype=float))
-                        z7b.append(np.zeros((7, 8, 1), dtype=float))
+                        (h3, w3), (h4, w4), (h5, w5), (h6, w6), (h7, w7) = MAP_SIZES
+
+                        z3.append(np.zeros((h3, w3, 1), dtype=float))
+                        z4.append(np.zeros((h4, w4, 1), dtype=float))
+                        z5.append(np.zeros((h5, w5, 1), dtype=float))
+                        z6.append(np.zeros((h6, w6, 1), dtype=float))
+                        z7.append(np.zeros((h7, w7, 1), dtype=float))
+
+                        z3b.append(np.zeros((h3, w3, 1), dtype=float))
+                        z4b.append(np.zeros((h4, w4, 1), dtype=float))
+                        z5b.append(np.zeros((h5, w5, 1), dtype=float))
+                        z6b.append(np.zeros((h6, w6, 1), dtype=float))
+                        z7b.append(np.zeros((h7, w7, 1), dtype=float))
+
 
                     if len(batch_img_a) == batch_size:
                         produced = True
@@ -1299,3 +1378,4 @@ class pasi_data(object):
 def test_generator(batch_size=1):
     # wrapper to keep test.py import stable
     return pasi_data().test_generator(batch_size=batch_size)
+
